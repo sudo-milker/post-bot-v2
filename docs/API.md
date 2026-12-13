@@ -13,7 +13,8 @@ There are no publishing or scheduling routes. GET operations have no network eff
 | GET | `/healthz` | Anonymous process liveness only |
 | GET | `/readyz` | Authenticated DB/schema/storage readiness; publishing/scheduling false |
 | GET | `/v1/openapi.json` | Authenticated machine-readable API schema |
-| GET | `/v1/posts` | Filters `state`, `category`, `tag`; `limit` 1–100, `offset` >= 0 |
+| GET | `/v1/overview` | Counts, recent updated content, taxonomy, storage and cached Facebook status |
+| GET | `/v1/posts` | Filters `state`, `category`, `tag`, literal substring `q` (max 200); `limit` 1–100, `offset` >= 0 |
 | POST | `/v1/posts` | Create a draft from content JSON; returns 201 |
 | GET | `/v1/posts/{id}` | Content/revision metadata, with quoted revision ETag |
 | PUT | `/v1/posts/{id}` | Replace content fields, requiring `If-Match` revision |
@@ -54,7 +55,9 @@ including its revision. Content PUT is a full replacement of the content fields.
 Upload `image/jpeg`, `image/png`, `image/webp`, or `application/octet-stream` bytes.
 The detected image format is authoritative. Filename metadata is not accepted. The
 response contains the current image UUID. API consumers retrieve bytes through the
-post-scoped image route. The future admin must proxy these routes with its normal user
+post-scoped image route. Add `?revision=<preview-revision>` to fail with 409 if content
+has changed since the preview; an old caption must never silently display a replacement image.
+The future admin must proxy these routes with its normal user
 authentication and serve prepared renditions for display, without embedding the bearer key.
 
 Approval checks every required image file/checksum. Caption alternatives are approved

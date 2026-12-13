@@ -2,11 +2,12 @@
 
 ## Phase 2 boundary
 
-Only isolated review containers are authorized. Do not install a persistent service or
-modify the admin application. Compose uses `restart: "no"`. Publishing/scheduling are
-unimplemented; setting either live environment gate to anything but false fails validation.
+Phase 3 authorizes the persistent private backend, using the explicit production overlay
+with `restart: unless-stopped` and authenticated readiness health checks. Base Compose
+retains `restart: "no"` for isolated review. Business admin changes remain local-only.
+Publishing/scheduling are unimplemented and both environment gates must remain false.
 
-## Future deployment plan (requires review)
+## Authorized private deployment procedure
 
 1. Select a reviewed commit and build an immutable ARM64 image from clean source.
    Dependencies are pinned in `requirements.lock`; install the project with `--no-deps`.
@@ -24,8 +25,8 @@ unimplemented; setting either live environment gate to anything but false fails 
    offline `migrate` is also available for maintenance windows.
 7. Start only this service after approval. Verify auth, readiness, catalog, file access,
    limits, binding and read-only Facebook identity. No publishing is part of deployment.
-8. Integrate the admin application in a separate reviewed change. A restart policy or
-   persistent service installation also requires that later deployment decision.
+8. Integrate the admin application in an isolated review checkout. Production admin
+   deployment still requires separate owner approval.
 
 Shutdown drains requests (20-second Uvicorn grace, 25-second container grace). Connections
 are scoped to storage operations. Only one worker/replica is supported.

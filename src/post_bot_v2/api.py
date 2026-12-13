@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -117,10 +118,9 @@ class Boundary:
 def revision(if_match: Annotated[str | None, Header()] = None):
     if if_match is None:
         raise Problem("if_match_required", 428)
-    value = if_match.strip('"')
-    if not value.isascii() or not value.isdigit() or int(value) < 1:
+    if not re.fullmatch(r'(?:[1-9][0-9]{0,9}|"[1-9][0-9]{0,9}")', if_match):
         raise Problem("invalid_if_match", 400)
-    return int(value)
+    return int(if_match.strip('"'))
 
 
 def create_app(config=None, facebook_transport=None):
@@ -211,9 +211,14 @@ def create_app(config=None, facebook_transport=None):
     def posts(state: str | None = Query(None, pattern="^(draft|approved|archived)$"),
               category: str | None = Query(None, max_length=64),
               tag: str | None = Query(None, max_length=64), limit: int = Query(50, ge=1, le=100),
-              offset: int = Query(0, ge=0)):
+              offset: int = Query(0, ge=0), q: str | None = Query(None, max_length=200)):
         return store.list(state, normalized(category) if category else None,
-                          normalized(tag) if tag else None, limit, offset)
+                          normalized(tag) if tag else None, limit, offset, q.strip() if q else None)
+
+    @router.get('/overview')
+    def overview():
+        return {**store.overview(), 'facebook': facebook.status(),
+                'storage_ready': schema_ready(config.database.resolve()), 'backend_healthy': True}
 
     @router.post("/posts", status_code=201)
     def create(content: Content):
@@ -252,10 +257,10 @@ def create_app(config=None, facebook_transport=None):
         return await run_in_threadpool(store.upload, str(post_id), data, revision(if_match))
 
     @router.get("/posts/{post_id}/image/{kind}")
-    def image(post_id: UUID, kind: str):
+    def image(post_id: UUID, kind: str, revision: int | None = Query(None, ge=1)):
         if kind not in {"original", "rendition", "thumbnail"}:
             raise Problem("image_variant_not_found", 404)
-        data, mime = store.image_bytes(str(post_id), kind)
+        data, mime = store.image_bytes(str(post_id), kind, revision)
         return Response(data, media_type=mime)
 
     @router.get("/posts/{post_id}/preview")

@@ -1,0 +1,8 @@
+# Explicitly selected only for an authorized persistent private deployment.
+services:
+  api:
+    image: post-bot-v2:${POST_BOT_V2_IMAGE_TAG:?Set the verified source revision}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "post_bot_v2.healthcheck"]
+      start_period: 15s

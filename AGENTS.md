@@ -29,8 +29,9 @@ Preserve unrelated services, operating-system configuration, SSH access, network
 remote access infrastructure, and the existing business website/admin application.
 Use narrowly scoped deployment operations; never use indiscriminate Docker pruning.
 
-Phase 1 retirement was reviewed and approved. Phase 2 implements the backend foundation
-only. Do not add publishing, active scheduling, a persistent production deployment, or
-admin application changes without authorization for that later phase.
+Phase 3 authorizes private persistent backend deployment and a local-review Marketing
+controller in the existing business admin application. Keep production content empty.
+Do not deploy business admin changes, add publishing or active scheduling without
+separate authorization. Preserve the root-only master Facebook credential.
 When implementation begins, run checks appropriate to the actual changes and document
 what was verified and any remaining limitations.

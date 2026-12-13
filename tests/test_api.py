@@ -223,3 +223,24 @@ def test_body_limit_and_readiness(client, config, tmp_path):
     assert client.get("/readyz").status_code == 503
     with pytest.raises(Exception, match="migration_checksum_mismatch"):
         migrate(config.database)
+
+
+def test_overview_search_and_strict_revision(client):
+    post = create(client, 'Searchable synthetic HDMI caption')
+    assert client.get('/v1/posts?q=HDMI').json()['total'] == 1
+    assert client.get('/v1/posts?q=%25').json()['total'] == 0
+    summary = client.get('/v1/overview').json()
+    assert summary['counts'] == {'draft': 1, 'approved': 0, 'archived': 0}
+    assert summary['recent'][0]['id'] == post['id']
+    assert summary['storage_ready'] and not summary['publishing_enabled']
+    for header in ['"1', '1"', '""1"', '9'*5000]:
+        assert client.post(f'/v1/posts/{post["id"]}/approval',
+                           headers={'If-Match': header}).status_code == 400
+
+
+def test_preview_image_revision_cannot_silently_change(client):
+    post = upload(client, create(client))
+    path = f'/v1/posts/{post["id"]}/image/rendition?revision=2'
+    assert client.get(path).status_code == 200
+    upload(client, post, 'blue')
+    assert client.get(path).status_code == 409

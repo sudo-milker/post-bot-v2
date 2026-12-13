@@ -71,11 +71,17 @@ class Store:
             result[name] = json.loads(result.pop(column))
         return result
 
-    def list(self, state=None, category=None, tag=None, limit=50, offset=0):
+    def list(self, state=None, category=None, tag=None, limit=50, offset=0, q=None):
         where, params = [], []
         if state:
             where.append("state=?")
             params.append(state)
+        if q:
+            pattern = '%' + q.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+            where.append("(title LIKE ? ESCAPE '!' OR caption LIKE ? ESCAPE '!' "
+                         "OR variations_json LIKE ? ESCAPE '!' OR categories_json LIKE ? ESCAPE '!' "
+                         "OR tags_json LIKE ? ESCAPE '!')")
+            params.extend([pattern] * 5)
         for field, value in [("categories_json", category), ("tags_json", tag)]:
             if value:
                 where.append(f"EXISTS (SELECT 1 FROM json_each(posts.{field}) WHERE value=?)")
@@ -87,6 +93,20 @@ class Store:
             count = db.execute(f"SELECT COUNT(*) FROM posts {condition}", params).fetchone()[0]
             return {"posts": [self.serialize(r) for r in rows], "total": count,
                     "limit": limit, "offset": offset}
+
+    def overview(self):
+        with closing(connect(self.path)) as db:
+            counts = {state: 0 for state in ['draft', 'approved', 'archived']}
+            counts.update({r['state']: r['n'] for r in db.execute(
+                'SELECT state,COUNT(*) n FROM posts GROUP BY state')})
+            recent = [self.serialize(r) for r in db.execute(
+                'SELECT * FROM posts ORDER BY updated_at DESC,id LIMIT 6')]
+            categories = [r[0] for r in db.execute(
+                'SELECT DISTINCT value FROM posts,json_each(categories_json) ORDER BY value')]
+            tags = [r[0] for r in db.execute(
+                'SELECT DISTINCT value FROM posts,json_each(tags_json) ORDER BY value')]
+        return {'counts': counts, 'recent': recent, 'categories': categories, 'tags': tags,
+                'publishing_enabled': False, 'scheduling_enabled': False}
 
     def update(self, post_id, content, revision):
         try:
@@ -203,9 +223,13 @@ class Store:
                     "publishing_enabled": False, "publish_ready": False,
                     "publishing_blockers": ["publishing_not_implemented"]}
 
-    def image_bytes(self, post_id, kind):
+    def image_bytes(self, post_id, kind, revision=None):
         with closing(connect(self.path)) as db:
-            image = self.image(db, self._post(db, post_id))
+            db.execute('BEGIN')
+            post = self._post(db, post_id)
+            if revision is not None:
+                self._check_revision(post, revision)
+            image = self.image(db, post)
             data = verified_bytes(self.media, image, kind) if image else None
             if data is None:
                 raise Problem("required_image_unavailable", 409)
