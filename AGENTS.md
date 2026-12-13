@@ -7,11 +7,13 @@ The existing business admin dashboard is the operational interface. Do not build
 standalone operational dashboard. Integrate through a secure server-to-server API;
 browser clients must never receive backend service credentials or social platform tokens.
 
-Facebook is the first destination. Design every individual marketing post around its
-own dedicated image. Keep content approval, caption/image revisions, scheduling,
-rotation, publishing, and immutable history explicit and independently testable.
+Facebook is the first destination. Each post has one internal title, one body and one
+dedicated image. The controller uses one internal tag from PC, Laptop, Console,
+HDMI repair or General for filtering only. Preserve revisions and immutable media.
+The owner removed editorial approvals, variations, categories, import/export and post
+preview controls. Do not reintroduce them into the operational controller.
 
-Fail closed when a required image, approval, account identity, or credential is missing.
+Fail closed when a required image, account identity, or credential is missing.
 Never automatically retry an ambiguous publication. Reconcile its outcome before another
 attempt that could duplicate the post. Preview, manual publication, and scheduling must
 use the same content and media preparation path.
@@ -29,9 +31,10 @@ Preserve unrelated services, operating-system configuration, SSH access, network
 remote access infrastructure, and the existing business website/admin application.
 Use narrowly scoped deployment operations; never use indiscriminate Docker pruning.
 
-Phase 3 authorizes private persistent backend deployment and a local-review Marketing
-controller in the existing business admin application. Keep production content empty.
-Do not deploy business admin changes, add publishing or active scheduling without
-separate authorization. Preserve the root-only master Facebook credential.
+The owner authorized production deployment of the private backend and simplified
+Marketing controller. Preserve production content during upgrades. Clearly identified
+temporary acceptance fixtures may be created and removed without affecting other posts.
+Publishing and scheduling remain outside this authorization. Preserve the root-only
+master Facebook credential and the existing private admin access boundary.
 When implementation begins, run checks appropriate to the actual changes and document
 what was verified and any remaining limitations.

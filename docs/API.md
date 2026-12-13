@@ -1,5 +1,11 @@
 # API contract for future admin integration
 
+The production controller now uses the simplified workflow in PRODUCTION_WORKFLOW.md:
+one title/body/image with an internal preset tag and Save draft. Approval, variation,
+category, post-preview and import/export controls are retired. Routes/schema below include
+foundation compatibility capabilities; retired routes are not exposed by the admin proxy.
+No approval is required to save or retain a draft.
+
 Base path: `/v1`. The admin server stores the backend origin and API key privately.
 Every request except `GET /healthz` requires `Authorization: Bearer <server-held-key>`.
 No credential is sent to a browser. JSON errors use `{"error":"stable_code"}`. Responses
