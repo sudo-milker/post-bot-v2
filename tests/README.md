@@ -1,4 +1,5 @@
 # Tests
 
-Reserved for implementation tests. Future tests must use temporary storage and mocked
-social publishing endpoints. Tests and dry runs must never publish live content.
+Tests use temporary storage, generated synthetic images/captions, and mocked read-only
+Facebook responses. No test uses a real credential or calls a publishing endpoint.
+Run `python -m pytest -q`; native ARM64 validation uses `Dockerfile.test`.

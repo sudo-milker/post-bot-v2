@@ -1,8 +1,8 @@
 # Implementation sequence
 
-1. Review the completed infrastructure retirement and clean initialization results.
-2. Agree the API contract and authentication boundary with the existing admin application.
-3. Implement content entries, dedicated image storage, revision-aware approvals, and previews.
+1. Completed: infrastructure retirement and clean initialization reviewed and approved.
+2. Phase 2: implement/document the backend API and authentication boundary, validating private networking.
+3. Phase 2: content entries, dedicated media, revision-aware approvals, previews and backup/restore.
 4. Implement selected-post manual Facebook publishing with disabled-by-default live controls,
    immutable attempt snapshots, account verification, and uncertain-result reconciliation.
 5. Add the existing admin application's content-management integration.

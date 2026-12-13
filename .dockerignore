@@ -1,0 +1,11 @@
+*
+!pyproject.toml
+!requirements.lock
+!README.md
+!src/
+!src/**
+!Dockerfile.test
+!tests/
+!tests/**
+**/__pycache__/
+**/*.pyc

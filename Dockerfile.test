@@ -1,0 +1,7 @@
+FROM post-bot-v2:phase2-review
+USER root
+RUN pip install --no-cache-dir pytest==9.2.0 ruff==0.17.7
+COPY tests /app/tests
+USER 10001:10001
+ENV PYTEST_ADDOPTS="-p no:cacheprovider"
+CMD ["python", "-m", "pytest", "-q", "/app/tests", "--basetemp=/tmp/post-bot-v2-tests"]

@@ -29,7 +29,8 @@ Preserve unrelated services, operating-system configuration, SSH access, network
 remote access infrastructure, and the existing business website/admin application.
 Use narrowly scoped deployment operations; never use indiscriminate Docker pruning.
 
-This initialization phase establishes structure and direction only. Do not implement
-the full application until the owner reviews the infrastructure retirement results.
+Phase 1 retirement was reviewed and approved. Phase 2 implements the backend foundation
+only. Do not add publishing, active scheduling, a persistent production deployment, or
+admin application changes without authorization for that later phase.
 When implementation begins, run checks appropriate to the actual changes and document
 what was verified and any remaining limitations.

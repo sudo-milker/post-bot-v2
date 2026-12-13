@@ -1,0 +1,43 @@
+name: post-bot-v2
+services:
+  api:
+    image: post-bot-v2:${POST_BOT_V2_IMAGE_TAG:-review}
+    build: .
+    init: true
+    restart: "no"
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    stop_grace_period: 25s
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 64
+    ports:
+      - "${POST_BOT_V2_BIND_IP:-127.0.0.1}:${POST_BOT_V2_PORT:-8124}:8080"
+    environment:
+      POST_BOT_V2_ENVIRONMENT: ${POST_BOT_V2_ENVIRONMENT:-development}
+      POST_BOT_V2_BIND_IP: ${POST_BOT_V2_BIND_IP:-127.0.0.1}
+      POST_BOT_V2_DATA_ROOT: /data
+      POST_BOT_V2_API_KEY_FILE: /run/secrets/api-key
+      POST_BOT_V2_ENABLE_LIVE: "false"
+      POST_BOT_V2_AUTOMATION_ENABLED: "false"
+    volumes:
+      - type: bind
+        source: ${POST_BOT_V2_DATA_DIR:?Provide an isolated persistent data directory}
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${POST_BOT_V2_API_KEY_HOST_FILE:?Provide a protected API key file}
+        target: /run/secrets/api-key
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

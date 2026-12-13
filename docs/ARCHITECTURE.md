@@ -1,51 +1,76 @@
-# Architecture direction
+# Backend foundation
 
-## Boundary
+Post Bot V2 serves Blake's PC Repair exclusively. It is an independent Python/FastAPI
+backend with SQLite and local media storage. The existing business admin application
+will provide all operational UI; this repository contains no dashboard.
 
-One business, one standalone backend, and an existing external admin dashboard.
-The backend will run on a Raspberry Pi. Production topology and host identifiers are
-private operational configuration, not repository content.
+## Components
 
-The admin server will call the backend over a restricted network connection with
-transport protection and server authentication. Credentials stay on the servers.
-The authentication mechanism, request authorization, idempotency contract, and network
-restrictions must be agreed before exposing any API endpoint.
+One Uvicorn worker in one non-root Linux container serves the versioned REST API.
+There is no queue, scheduler, Redis, database service, public image service, or publisher.
+SQLite uses WAL, foreign keys, a busy timeout, and `BEGIN IMMEDIATE` write transactions.
+Versioned SQL migrations are applied transactionally on startup; recorded SHA-256 values
+detect altered or unknown migrations. They can also be applied offline with the CLI.
 
-## Responsibilities
+Runtime data contains `content.sqlite3` and `media/<image-uuid>/{original,rendition,thumbnail}`.
+Credentials are separate files mounted read-only outside this tree and are never backed
+up by the content backup utility. All content initially starts in draft state.
 
-The backend owns content metadata, original media, publishing renditions, approval
-revisions, scheduling, rotation, publishing attempts, and publishing history.
-The existing admin dashboard owns the human-facing content management experience.
+## Content, revisions, and images
 
-A content entry has its own dedicated marketing image. Caption variants belong to
-that content entry and are not unrelated duplicate library rows. Approval must bind
-to a particular caption/image revision. Editing approved material requires review again.
+Each post has a title, primary caption, up to ten alternative captions, service categories,
+tags, a revision, and draft/approved/archived state. Each image has exactly one owning
+post. Composite foreign keys prohibit attaching another post's image. Global source and
+prepared-image checksums prevent exact image reuse across the library, including archived
+posts and historical replacements. Caption hashes normalize Unicode, whitespace and case
+to prevent duplicate primary or alternative text across posts.
 
-Publishing history must capture the exact caption, selected variation, media revision
-and checksum, destination identity, source, timestamps, result, and platform identifiers.
-History remains meaningful after content edits or archival.
+Every content or image change increments the revision and returns the post to draft,
+clearing its current approval. Exact no-op content updates and identical healthy current
+image reuploads preserve the revision. Approvals bind to the entire revision, including
+all caption alternatives and the dedicated image. An immutable approval snapshot preserves
+the approved content/image metadata even after later edits. Title, category and tag changes
+also require renewed approval. Archival is a soft deletion and preserves history.
 
-## Publishing behavior
+Image input is limited to single-frame JPEG, PNG or WebP, 10 MiB and 20 megapixels, with
+200–10,000 pixel dimensions. Only those decoders are enabled. Orientation is normalized,
+alpha is flattened on white, and pixel-only JPEG publishing/thumbnail renditions strip
+source metadata. Originals remain private. Publishing renditions fit within 2048 pixels;
+thumbnails fit within 320 pixels. One image decode runs at a time per process. Files are
+written atomically before the owning transaction commits. Replaced images remain immutable.
+An interrupted process may leave unregistered orphan files; they are not served or included
+in backups. Automated orphan reclamation is future work.
 
-Facebook is the first adapter. Preview, selected-post manual publication, and automatic
-scheduling share one payload preparation path. Image-required posts are held if their
-image is missing or invalid. They never silently fall back to text-only publication.
+Preview returns the selected exact caption, content revision, image identity and checksums,
+plus content blockers. Missing or checksum-invalid original/rendition/thumbnail files block
+approval and content readiness. `publish_ready` is always false: publishing is not implemented.
+Future publishing must consume this same prepared payload, without selecting a different image.
 
-Claim work transactionally. Use idempotency controls and prevent concurrent duplicate
-claims. An ambiguous platform response requires reconciliation rather than blind retry.
-Start with live publishing and automatic scheduling disabled.
+## API boundary and observability
 
-Rotation must eventually account for content identity, caption variation, topic spacing,
-and configurable repetition windows. A recurring rotation and an individually scheduled
-publication are separate concepts.
+All routes except minimal `/healthz` require a file-backed, random bearer key. Authentication
+runs before body parsing. Browser Origin requests are rejected; there is no CORS grant or
+cookie authentication. The future admin server will proxy content/media to authorized users
+without exposing the backend credential or Facebook token. See [API](API.md) and
+[networking](NETWORKING.md).
 
-## Decisions deferred to implementation
+Bodies, including chunked requests, are capped at 32 MiB before parsing. Validation responses
+do not echo input. Mutations and catalog exports acquire a shared single-request permit
+before reading bodies, bounding concurrent upload/import/export memory. Uvicorn limits
+overall request concurrency to four; callers must handle transient 503 responses. Access events
+contain only generated request IDs, method enums, route
+templates, status codes and duration. They omit raw paths, query strings, headers, client
+addresses, captions, credential values and exception representations. Uvicorn access logs
+are disabled in the container command. Readiness checks database/schema integrity, writable
+storage and a small free-space reserve; it does not imply Facebook publishing permission.
 
-- API framework, authentication protocol, and deployment packaging.
-- Database choice, schema, migration tool, and job execution model.
-- Media upload protocol, rendition formats, and storage limits.
-- Scheduling policy, cooldowns, and operational alerting.
+Read-only Facebook checks use an Authorization header and fixed Graph API GET endpoints.
+Only allowlisted identity/permission summaries are persisted. Startup does not contact
+Facebook. The backend cannot publish because it has no publication implementation or route.
 
-No legacy database or code migration is planned. Securely preserved Facebook credentials
-are the only legacy authorization material intended for possible future reuse; their
-presence does not authorize publication.
+## Boundaries for later work
+
+No legacy schema/code is imported. No publishing history table is invented before the
+publication state machine exists; approval history and connection-check history exist now.
+Scheduling, content cooldowns, publication attempts, duplicate-publication reconciliation,
+admin UI integration and additional platforms remain separate implementation phases.

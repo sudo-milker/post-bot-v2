@@ -1,0 +1,11 @@
+# Optional read-only credential mount. Never mount the whole host configuration directory.
+services:
+  api:
+    environment:
+      POST_BOT_V2_FACEBOOK_CREDENTIAL_FILE: /run/secrets/facebook.json
+    volumes:
+      - type: bind
+        source: ${POST_BOT_V2_FACEBOOK_HOST_FILE:?Provide the runtime-readable credential copy}
+        target: /run/secrets/facebook.json
+        read_only: true
+        bind: {create_host_path: false}
