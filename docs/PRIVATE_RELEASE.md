@@ -17,7 +17,12 @@ storage path and individual read-only credential files. Runtime UID/GID is 10001
 Keep the root-only Facebook master unchanged and mount a separately protected runtime copy.
 
 The explicit production overlay enables `unless-stopped` recovery; Docker must already be
-enabled at boot. Verify process restart recovery without rebooting unrelated services.
+enabled at boot. The application-specific systemd unit waits for the configured existing
+tailnet address before Compose startup, avoiding a Docker/Tailscale boot ordering race.
+It only controls this backend and retries failed starts. Docker handles exited-process
+recovery after startup. Verify recovery without rebooting unrelated services.
+Install the stdlib-only host startup module as a protected host helper independently of
+the `current` source pointer, so a compatible image/source rollback retains boot control.
 Docker's readiness probe checks storage/schema through the authenticated `/readyz` endpoint.
 An unhealthy-but-running process is reported unhealthy; restart policies restart exited
 processes, not arbitrary unhealthy containers. Investigate health failures rather than

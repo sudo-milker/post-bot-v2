@@ -1,0 +1,20 @@
+[Unit]
+Description=Post Bot V2 private backend
+Requires=docker.service
+Wants=network-online.target tailscaled.service
+After=network-online.target docker.service tailscaled.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /etc/post-bot-v2/host_startup.py --directory /opt/post-bot-v2/current --env-file /etc/post-bot-v2/runtime.env
+ExecStop=/usr/bin/python3 /etc/post-bot-v2/host_startup.py --directory /opt/post-bot-v2/current --env-file /etc/post-bot-v2/runtime.env --stop
+TimeoutStartSec=150
+TimeoutStopSec=35
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
