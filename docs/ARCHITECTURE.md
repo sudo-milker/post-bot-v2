@@ -27,9 +27,9 @@ up by the content backup utility. All content initially starts in draft state.
 
 Each post has a title, primary caption, up to ten alternative captions, service categories,
 tags, a revision, and draft/approved/archived state. Each image has exactly one owning
-post. Composite foreign keys prohibit attaching another post's image. Global source and
-prepared-image checksums prevent exact image reuse across the library, including archived
-posts and historical replacements. Caption hashes normalize Unicode, whitespace and case
+post. Composite foreign keys prohibit attaching another post's image. Source and prepared-image checksums validate integrity, but do not
+restrict image reuse. Multiple posts may upload identical bytes into independently owned
+immutable image records/files, so replacement and archival remain isolated. Caption hashes normalize Unicode, whitespace and case
 to prevent duplicate primary or alternative text across posts.
 
 Every content or image change increments the revision and returns the post to draft,

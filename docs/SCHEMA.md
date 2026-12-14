@@ -14,7 +14,9 @@ Authoritative migrations are [001](../src/post_bot_v2/migrations/001_content.sql
 
 The composite current-image foreign key references `images(id,post_id)` so an image
 cannot be assigned to a different owner. Each image's original checksum and rendition
-checksum are globally unique. Historical images are retained after replacement.
+checksum may repeat across posts and historical versions after migration 004. Each upload
+has its own image UUID/files; replacing one post’s image cannot change another post.
+Historical images are retained after replacement.
 
 JSON columns have `json_valid` constraints; structure/limits are validated by the API.
 State and positive revision constraints are enforced in SQLite. Approved state requires
@@ -38,3 +40,10 @@ manual/automatic source, status, sanitized error and Facebook receipt. A partial
 index allows one unresolved claim/send/uncertain outcome. `rotation_events` independently
 records successful consumption. `publication_resolutions` retains explicit operator
 attestations without overwriting the original attempt outcome. See AUTOMATION.md.
+
+## Reusable images (migration 004)
+
+Rebuilds images without global source/rendition checksum uniqueness. Preserves every
+existing row, image ID, ownership foreign key and file; adds a non-unique post/checksum
+index. Older schema-003 binaries reject this schema: rollback requires restoring a
+verified pre-migration backup into a new directory with the old image.

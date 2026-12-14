@@ -8,7 +8,8 @@ standalone operational dashboard. Integrate through a secure server-to-server AP
 browser clients must never receive backend service credentials or social platform tokens.
 
 Facebook is the first destination. Each post has one internal title, one body and one
-dedicated image, with an enabled/disabled rotation setting. Preserve revisions and immutable media.
+attached image, with an enabled/disabled rotation setting. The same image bytes may be uploaded
+for multiple posts; preserve independent image ownership and replacement for each post. Preserve revisions and immutable media.
 The owner removed editorial approvals, variation controls, categories, tags, import/export
 and post previews. Do not reintroduce them into the operational controller. Existing stored
 caption variations may be rotated without adding composition controls.

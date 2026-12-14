@@ -30,6 +30,25 @@ def transaction(path: Path):
         db.close()
 
 
+@contextmanager
+def migration_transaction(path: Path):
+    # SQLite's documented table-rebuild procedure disables FK enforcement before
+    # BEGIN, then checks every relationship before committing the atomic migration.
+    db = connect(path)
+    try:
+        db.execute("PRAGMA foreign_keys=OFF")
+        db.execute("BEGIN IMMEDIATE")
+        yield db
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise MigrationError("migration_foreign_key_check_failed")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 def migration_files():
     return sorted((Path(__file__).parent / "migrations").glob("*.sql"))
 
@@ -38,7 +57,7 @@ def migrate(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(path)) as db:
         db.execute("PRAGMA journal_mode=WAL")
-    with transaction(path) as db:
+    with migration_transaction(path) as db:
         db.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
                    "(version TEXT PRIMARY KEY,sha256 TEXT NOT NULL)")
         applied = {r["version"]: r["sha256"] for r in db.execute("SELECT * FROM schema_migrations")}

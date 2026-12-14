@@ -41,7 +41,7 @@ Do not infer publication permission from successful Page identity verification.
 ## Acceptance and rollback
 
 Use a unique, clearly marked temporary synthetic post and image, through the actual admin.
-Check body/tag separation, save/edit/image replacement, retrieval, persistence across an
+Check exact body preservation, save/edit/image replacement, retrieval, persistence across an
 API container restart, archival, unauthorized access, outage isolation and responsive UI.
 Remove only the recorded test UUID and its owned media after validation; never restore
 an old catalog over concurrent legitimate content. Record any scoped maintenance cleanup.

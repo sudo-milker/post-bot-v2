@@ -90,8 +90,8 @@ the global 32 MiB request cap. Reduce export `limit` if a page is too large. Fol
 requests. Export during an editing freeze if a multi-page stable catalog is required.
 
 Reimporting exactly matching UUID/content/image entries skips them without changing
-their state. A conflicting UUID, duplicate normalized caption, or image owned by another
-post rejects the entire bundle with 409. No partial rows/files remain after normal import
+their state. A conflicting UUID or duplicate normalized caption rejects the entire bundle
+with 409. Identical image bytes on different posts are allowed with independent image IDs. No partial rows/files remain after normal import
 failure. Imports never overwrite existing content or restore old approvals. Near-duplicate
 wording and perceptually similar images are not detected.
 

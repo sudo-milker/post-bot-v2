@@ -78,12 +78,12 @@ def test_migration_upgrade_repeat_checksum_and_future_schema(tmp_path):
     migrate(database)
     migrate(database)
     with closing(connect(database)) as db:
-        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 3
+        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 4
         db.execute("INSERT INTO schema_migrations VALUES('999_future.sql','unknown')")
         db.commit()
     with pytest.raises(MigrationError, match="newer"):
         migrate(database)
-    assert len(migration_files()) == 3
+    assert len(migration_files()) == 4
 
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "8.8.8.8", "192.168.1.10"])
@@ -228,3 +228,46 @@ def test_heavy_requests_wait_before_body_buffering(config):
         assert sum(m["type"] == "http.response.start" for m in responses) == 2
 
     asyncio.run(exercise())
+
+
+def test_reusable_image_migration_preserves_existing_library(config, monkeypatch):
+    import post_bot_v2.db as database
+    from post_bot_v2.models import Content
+    from post_bot_v2.store import Store
+    from tests.conftest import png
+
+    files = migration_files()
+    with monkeypatch.context() as old:
+        old.setattr(database, "migration_files", lambda: files[:3])
+        migrate(config.database)
+    config.media_root.mkdir(parents=True)
+    store = Store(config)
+    first = store.create(Content(title="Synthetic existing", caption="Synthetic existing image"))
+    first = store.upload(first["id"], png(), first["revision"])
+    with closing(connect(config.database)) as db:
+        image_before = dict(db.execute("SELECT * FROM images").fetchone())
+    migrate(config.database)
+    migrate(config.database)
+    assert store.get(first["id"]) == first
+    with closing(connect(config.database)) as db:
+        assert dict(db.execute("SELECT * FROM images").fetchone()) == image_before
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    second = store.create(Content(title="Synthetic second", caption="Synthetic second image"))
+    second = store.upload(second["id"], png(), second["revision"])
+    assert second["current_image_id"] != first["current_image_id"]
+
+
+def test_migration_rebuild_rejects_broken_foreign_keys_atomically(config, monkeypatch, tmp_path):
+    import post_bot_v2.db as database
+
+    migrate(config.database)
+    files = migration_files()
+    bad = tmp_path / "005_synthetic_invalid.sql"
+    bad.write_text("INSERT INTO caption_keys VALUES('synthetic','missing-post');\n", encoding="utf-8")
+    monkeypatch.setattr(database, "migration_files", lambda: [*files, bad])
+    with pytest.raises(MigrationError, match="foreign_key_check"):
+        migrate(config.database)
+    with closing(connect(config.database)) as db:
+        assert db.execute("SELECT COUNT(*) FROM caption_keys").fetchone()[0] == 0
+        assert not db.execute("SELECT 1 FROM schema_migrations WHERE version=?", (bad.name,)).fetchone()
+        assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1

@@ -69,7 +69,8 @@ def test_dedicated_images_approval_and_exact_preview(client, config):
     other = create(client, "Synthetic caption B")
     duplicate = client.put(f'/v1/posts/{other["id"]}/image', content=png(),
                            headers={"If-Match": "1", "Content-Type": "image/png"})
-    assert duplicate.status_code == 409
+    assert duplicate.status_code == 200
+    assert duplicate.json()["current_image_id"] != post["current_image_id"]
     with closing(connect(config.database)) as db:
         snapshot = json.loads(db.execute("SELECT snapshot_json FROM approvals").fetchone()[0])
         assert snapshot["image"]["id"] == post["current_image_id"]
@@ -162,9 +163,9 @@ def test_atomic_import_export_idempotency(client, config, tmp_path):
     bundle["posts"][0]["id"] = "00000000-0000-4000-8000-000000000001"
     bundle["posts"][0]["caption"] = "New synthetic caption"
     bundle["posts"][0]["variations"] = []
-    assert client.post("/v1/library/import", json=bundle).status_code == 409
-    assert client.get("/v1/posts").json()["total"] == 1
-    assert len(list(config.media_root.iterdir())) == 1
+    assert client.post("/v1/library/import", json=bundle).status_code == 200
+    assert client.get("/v1/posts").json()["total"] == 2
+    assert len(list(config.media_root.iterdir())) == 2
 
 
 def test_concurrent_duplicate_claims_are_serialized(client):
@@ -244,3 +245,25 @@ def test_preview_image_revision_cannot_silently_change(client):
     assert client.get(path).status_code == 200
     upload(client, post, 'blue')
     assert client.get(path).status_code == 409
+
+
+def test_reused_image_replacement_is_independent(client, config):
+    from post_bot_v2.media import sha
+
+    first = upload(client, create(client, "Synthetic reusable image A"))
+    second = upload(client, create(client, "Synthetic reusable image B"))
+    assert first["current_image_id"] != second["current_image_id"]
+    first_path = "/v1/posts/" + first["id"]
+    second_path = "/v1/posts/" + second["id"]
+    assert client.get(first_path + "/image/original").content == png()
+    assert client.get(second_path + "/image/original").content == png()
+    replacement = upload(client, first, "blue")
+    assert client.get(second_path + "/image/original").content == png()
+    assert client.get(second_path).json() == second
+    reverted = upload(client, replacement)
+    assert reverted["current_image_id"] not in [first["current_image_id"], second["current_image_id"]]
+    assert client.get(first_path + "/image/original").content == png()
+    with closing(connect(config.database)) as db:
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        assert db.execute("SELECT COUNT(*) FROM images WHERE source_sha256=?",
+                          (sha(png()),)).fetchone()[0] == 3

@@ -147,20 +147,15 @@ class Store:
 
     def _attach(self, db, post_id, prepared, created):
         source, rendition = sha(prepared.original), sha(prepared.rendition)
-        existing = db.execute("SELECT * FROM images WHERE source_sha256=? OR rendition_sha256=?",
-                              (source, rendition)).fetchall()
-        if existing:
-            if any(row["post_id"] != post_id for row in existing):
-                raise Problem("image_already_owned_by_another_post")
-            # Identical current bytes are idempotent, but do not silently repair damaged storage.
-            row = dict(existing[0])
-            current = self._post(db, post_id)
-            if current["current_image_id"] == row["id"]:
-                if all(verified_bytes(self.media, row, k) is not None
-                       for k in ["original", "rendition", "thumbnail"]):
-                    return
-                raise Problem("existing_image_integrity_failed")
-            raise Problem("historical_image_reuse_not_supported")
+        current = self._post(db, post_id)
+        row = self.image(db, current)
+        if row and (row["source_sha256"] == source or row["rendition_sha256"] == rendition):
+            # Reuploading this post's current image is idempotent. Other posts and
+            # historical versions may use identical bytes with independent ownership.
+            if all(verified_bytes(self.media, row, k) is not None
+                   for k in ["original", "rendition", "thumbnail"]):
+                return
+            raise Problem("existing_image_integrity_failed")
         image_id = str(uuid4())
         created.append(image_id)
         store_files(self.media, image_id, prepared)
