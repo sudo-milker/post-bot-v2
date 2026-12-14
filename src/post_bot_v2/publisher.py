@@ -1,4 +1,4 @@
-"""One authenticated multipart photo publication; no retries or text-only fallback."""
+"""One authenticated photo or explicitly image-free text publication; no retries."""
 
 import re
 from dataclasses import dataclass
@@ -48,8 +48,15 @@ class FacebookPublisher:
     def publish(self, attempt, image):
         if not self.config.live_enabled:
             return Result("failure", "live_publishing_disabled", pause=True)
-        if not image or len(image) > 4 * 1024**2 or sha(image) != attempt["image_sha256"]:
+        text_only = attempt.get("image_sha256") is None
+        if text_only:
+            if (image is not None or attempt.get("image_id") is not None
+                    or attempt.get("original_sha256") is not None):
+                return Result("failure", "required_image_unavailable")
+        elif not image or len(image) > 4 * 1024**2 or sha(image) != attempt["image_sha256"]:
             return Result("failure", "required_image_unavailable")
+        if not attempt.get("caption", "").strip():
+            return Result("failure", "caption_required")
         credential = self.verifier._credential()
         if not credential:
             return Result("failure", "facebook_credential_unavailable", pause=True)
@@ -62,11 +69,17 @@ class FacebookPublisher:
                 follow_redirects=False,
                 trust_env=False,
             ) as client:
-                response = client.post(
-                    f"/{self.config.graph_version}/{EXPECTED_PAGE_ID}/photos",
-                    data={"caption": attempt["caption"], "published": "true"},
-                    files={"source": ("post.jpg", image, "image/jpeg")},
-                )
+                if text_only:
+                    response = client.post(
+                        f"/{self.config.graph_version}/{EXPECTED_PAGE_ID}/feed",
+                        data={"message": attempt["caption"], "published": "true"},
+                    )
+                else:
+                    response = client.post(
+                        f"/{self.config.graph_version}/{EXPECTED_PAGE_ID}/photos",
+                        data={"caption": attempt["caption"], "published": "true"},
+                        files={"source": ("post.jpg", image, "image/jpeg")},
+                    )
                 if len(response.content) > 65536:
                     return Result("uncertain", "facebook_response_unconfirmed", pause=True)
                 try:
@@ -85,15 +98,23 @@ class FacebookPublisher:
                     return Result("failure", "facebook_rate_limited", cooldown=seconds)
                 if response.status_code >= 400 or error:
                     return Result("failure", "facebook_request_rejected", pause=code in {10, 190, 200})
-                photo = data.get("id")
-                post = data.get("post_id")
-                if not isinstance(photo, str) or not re.fullmatch(r"[0-9]{1,40}", photo):
-                    return Result("uncertain", "facebook_response_unconfirmed", pause=True)
-                if post is not None and (
-                    not isinstance(post, str) or not re.fullmatch(EXPECTED_PAGE_ID + r"_[0-9]{1,40}", post)
-                ):
-                    return Result("uncertain", "facebook_response_unconfirmed", pause=True)
-                identifier = post or photo
+                if text_only:
+                    identifier = data.get("id")
+                    if not isinstance(identifier, str) or not re.fullmatch(
+                        EXPECTED_PAGE_ID + r"_[0-9]{1,40}", identifier
+                    ):
+                        return Result("uncertain", "facebook_response_unconfirmed", pause=True)
+                else:
+                    photo = data.get("id")
+                    post = data.get("post_id")
+                    if not isinstance(photo, str) or not re.fullmatch(r"[0-9]{1,40}", photo):
+                        return Result("uncertain", "facebook_response_unconfirmed", pause=True)
+                    if post is not None and (
+                        not isinstance(post, str)
+                        or not re.fullmatch(EXPECTED_PAGE_ID + r"_[0-9]{1,40}", post)
+                    ):
+                        return Result("uncertain", "facebook_response_unconfirmed", pause=True)
+                    identifier = post or photo
                 permalink = None
                 published_at = None
                 try:

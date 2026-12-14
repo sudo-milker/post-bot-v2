@@ -41,7 +41,9 @@ requests are recorded as failed publication attempts.
 
 ## Reusable pool and rotation
 
-Eligible posts are enabled, non-archived, have a nonempty body and a dedicated intact image.
+Eligible posts are enabled, non-archived and have a nonempty body. Images are optional.
+Posts without an attachment publish text-only through the Page feed edge; attached images
+must remain intact and use the photo edge. Corrupt attached media never silently falls back.
 Original, prepared JPEG and thumbnail checksums are validated. Prepared uploads are capped
 at 4 MiB conservatively; no text-only fallback exists. Content edits retain immutable old
 image versions. New API-created posts begin disabled; the controller activates them only
@@ -146,3 +148,12 @@ Facebook inspection; no attempt is made to guess from similar feed posts.
 
 API references checked during implementation: [Meta Page photos](https://developers.facebook.com/docs/graph-api/reference/page/photos/),
 [Graph rate limits](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/).
+
+## Optional images (owner hotfix)
+
+Migration 005 permits null image ID/checksums in immutable text-only attempts. It preserves
+existing attempt history, rotation and settings. Image-free posts enter the same unlimited
+shuffled pool without resetting progress. When publishing is authorized, the adapter uses
+POST /{page-id}/feed with message for text, or /photos with caption/source for an attachment.
+Each path makes one write with the same uncertainty/idempotency guards. Live remains locked
+and automation paused during deployment. See [Meta Page feed](https://developers.facebook.com/docs/graph-api/reference/page/feed/).

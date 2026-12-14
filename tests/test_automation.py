@@ -39,7 +39,7 @@ class Publisher:
         return None
 
     def publish(self, attempt, image):
-        assert sha(image) == attempt["image_sha256"]
+        assert (sha(image) if image is not None else None) == attempt["image_sha256"]
         self.calls.append(dict(attempt))
         return self.result
 
@@ -365,3 +365,75 @@ def test_preflight_never_sends_when_identity_permissions_or_transport_fail(confi
     assert result.pause is (mode in {"wrong_page", "permissions"})
     assert result.cooldown == {"rate": 90, "timeout": 60, "wrong_page": 0, "permissions": 0}[mode]
     assert b"SYNTHETIC-PRIVATE-TOKEN" not in config.database.read_bytes()
+
+
+def test_optional_images_full_pool_new_post_and_reshuffle(pool, tmp_path):
+    engine, store, publisher, clock, add = pool
+    posts = [add(i) for i in range(50)]
+    for i in range(50, 100):
+        p = store.create(Content(title=f"Synthetic text {i}", caption=f"Synthetic text body {i}"))
+        posts.append(store.set_enabled(p["id"], True, p["revision"]))
+    for _ in range(20):
+        publish(engine, clock)
+    cycle = engine.status()["cycle_id"]
+    extra = store.create(Content(title="Synthetic late text", caption="Synthetic late text body"))
+    extra = store.set_enabled(extra["id"], True, extra["revision"])
+    assert engine.status()["cycle_completed"] == 20
+    for _ in range(81):
+        publish(engine, clock)
+        assert engine.status()["cycle_id"] == cycle
+    assert len({p["post_id"] for p in publisher.calls}) == 101
+    assert publisher.calls[-1]["post_id"] == extra["id"]
+    assert engine.status()["cycle_completed"] == 101
+    first = [p["post_id"] for p in publisher.calls]
+    for _ in range(101):
+        publish(engine, clock)
+    second = [p["post_id"] for p in publisher.calls[101:]]
+    assert len(set(second)) == 101 and first[-1] != second[0] and first != second
+    text_attempts = [p for p in publisher.calls if p["image_id"] is None]
+    assert len(text_attempts) == 102
+    assert all(p["image_sha256"] is None and p["original_sha256"] is None for p in text_attempts)
+    archive = tmp_path / "optional-images.tar.gz"
+    info = backup(engine.config.data_root, archive)
+    restored = tmp_path / "optional-restored"
+    restore(archive, restored, info["archive_sha256"])
+    retained = Engine(replace(engine.config, data_root=restored), publisher, clock)
+    assert retained.history()["total"] == 202 and retained.status()["cycle_completed"] == 101
+
+
+@pytest.mark.parametrize("outcome", ["success", "timeout", "rate", "malformed"])
+def test_text_publisher_single_feed_request_no_fallback(config, outcome):
+    migrate(config.database)
+    path = config.api_key_file.parent / "text-facebook.json"
+    path.write_text(json.dumps({"page_id": "1356314250905636", "page_token": "synthetic-text-token"}))
+    path.chmod(0o600)
+    config = replace(config, facebook_file=path, live_enabled=True)
+    calls = []
+    def respond(request):
+        calls.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={})
+        assert request.url.path.endswith("/1356314250905636/feed")
+        assert request.content == b"message=Exact+text+body&published=true"
+        if outcome == "timeout":
+            raise httpx.ReadTimeout("synthetic-text-token")
+        return {
+            "success": httpx.Response(200, json={"id": "1356314250905636_456"}),
+            "rate": httpx.Response(429, json={"error": {"code": 80001}}),
+            "malformed": httpx.Response(200, json={"id": "999_456"}),
+        }[outcome]
+    publisher = FacebookPublisher(config, httpx.MockTransport(respond))
+    attempt = {"caption": "Exact text body", "image_id": None, "image_sha256": None, "original_sha256": None}
+    result = publisher.publish(attempt, None)
+    assert result.status == {
+        "success": "success", "timeout": "uncertain", "rate": "failure", "malformed": "uncertain"
+    }[outcome]
+    assert sum(r.method == "POST" for r in calls) == 1
+    before = len(calls)
+    assert publisher.publish({**attempt, "image_id": "missing"}, None).status == "failure"
+    assert publisher.publish({**attempt, "image_sha256": "missing"}, None).status == "failure"
+    assert publisher.publish({**attempt, "caption": " "}, None).status == "failure"
+    assert len(calls) == before
+    locked = FacebookPublisher(replace(config, live_enabled=False), httpx.MockTransport(respond))
+    assert locked.publish(attempt, None).error == "live_publishing_disabled"
+    assert len(calls) == before

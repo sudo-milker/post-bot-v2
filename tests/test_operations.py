@@ -78,12 +78,12 @@ def test_migration_upgrade_repeat_checksum_and_future_schema(tmp_path):
     migrate(database)
     migrate(database)
     with closing(connect(database)) as db:
-        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 5
         db.execute("INSERT INTO schema_migrations VALUES('999_future.sql','unknown')")
         db.commit()
     with pytest.raises(MigrationError, match="newer"):
         migrate(database)
-    assert len(migration_files()) == 4
+    assert len(migration_files()) == 5
 
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "8.8.8.8", "192.168.1.10"])
@@ -271,3 +271,42 @@ def test_migration_rebuild_rejects_broken_foreign_keys_atomically(config, monkey
         assert db.execute("SELECT COUNT(*) FROM caption_keys").fetchone()[0] == 0
         assert not db.execute("SELECT 1 FROM schema_migrations WHERE version=?", (bad.name,)).fetchone()
         assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
+def test_optional_image_migration_preserves_existing_attempts(config, monkeypatch):
+    import random
+
+    import post_bot_v2.db as database
+    from post_bot_v2.automation import Engine
+    from post_bot_v2.models import Content
+    from post_bot_v2.schedule import Schedule
+    from post_bot_v2.store import Store
+    from tests.conftest import png
+    from tests.test_automation import Clock, Publisher, publish
+
+    files = migration_files()
+    with monkeypatch.context() as old:
+        old.setattr(database, "migration_files", lambda: files[:4])
+        migrate(config.database)
+    config = replace(config, live_enabled=True)
+    config.media_root.mkdir(parents=True)
+    store = Store(config)
+    post = store.create(Content(title="Synthetic photo", caption="Synthetic pre-migration attempt"))
+    post = store.upload(post["id"], png(), post["revision"])
+    store.set_enabled(post["id"], True, post["revision"])
+    engine = Engine(config, Publisher(), Clock(), random.Random(3))
+    engine.configure(Schedule(enabled=True, weekdays=[0], times=["09:00"]), 1)
+    publish(engine, engine.clock)
+    with closing(connect(config.database)) as db:
+        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                  if r[0] != "schema_migrations"]
+        before = {t:db.execute("SELECT * FROM " + t + " ORDER BY rowid").fetchall() for t in tables}
+    migrate(config.database)
+    with closing(connect(config.database)) as db:
+        assert {t:db.execute("SELECT * FROM " + t + " ORDER BY rowid").fetchall() for t in tables} == before
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    text = store.create(Content(title="Synthetic text", caption="Synthetic post-migration text"))
+    store.set_enabled(text["id"], True, text["revision"])
+    publish(engine, engine.clock)
+    assert engine.history()["total"] == 2
+    assert engine.history()["attempts"][0]["image_id"] is None

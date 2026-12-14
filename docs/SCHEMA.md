@@ -47,3 +47,10 @@ Rebuilds images without global source/rendition checksum uniqueness. Preserves e
 existing row, image ID, ownership foreign key and file; adds a non-unique post/checksum
 index. Older schema-003 binaries reject this schema: rollback requires restoring a
 verified pre-migration backup into a new directory with the old image.
+
+## Optional images (migration 005)
+
+Rebuilds publication_attempts allowing null image ID and checksums for explicit text-only
+posts. Preserves all snapshots, indexes and history relationships. Attached media retain
+the same integrity checks. Older schema-004 releases require a restored pre-migration
+backup in a new directory for rollback.

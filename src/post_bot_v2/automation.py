@@ -110,7 +110,10 @@ class Engine:
         for row in db.execute("SELECT * FROM posts WHERE enabled=1 AND state!='archived'"):
             post = dict(row)
             image = images.get(post["current_image_id"])
-            if image and image["post_id"] == post["id"] and post["caption"].strip() and self._image_ok(image):
+            if post["caption"].strip() and (
+                not post["current_image_id"]
+                or (image and image["post_id"] == post["id"] and self._image_ok(image))
+            ):
                 result[post["id"]] = (post, image)
         return result
 
@@ -211,9 +214,9 @@ class Engine:
                 "caption": captions[variation],
                 "post_revision": post["revision"],
                 "variation_index": variation,
-                "image_id": image["id"],
-                "image_sha256": image["rendition_sha256"],
-                "original_sha256": image["source_sha256"],
+                "image_id": image["id"] if image else None,
+                "image_sha256": image["rendition_sha256"] if image else None,
+                "original_sha256": image["source_sha256"] if image else None,
                 "cycle_id": cycle,
                 "scheduled_at": stamp(scheduled) if scheduled else None,
                 "claimed_at": stamp(self.clock()),
@@ -323,6 +326,8 @@ class Engine:
                 or post["current_image_id"] != attempt["image_id"]
             ):
                 failure = "content_changed_before_dispatch"
+            elif attempt["image_id"] is None:
+                pass  # Explicitly image-free posts publish as text; attached invalid media still blocks.
             elif not image or not self._image_ok(dict(image), fresh=True):
                 failure = "required_image_unavailable"
             else:

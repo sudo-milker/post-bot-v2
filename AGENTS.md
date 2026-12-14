@@ -8,13 +8,14 @@ standalone operational dashboard. Integrate through a secure server-to-server AP
 browser clients must never receive backend service credentials or social platform tokens.
 
 Facebook is the first destination. Each post has one internal title, one body and one
-attached image, with an enabled/disabled rotation setting. The same image bytes may be uploaded
+optional attached image, with an enabled/disabled rotation setting. The same image bytes may be uploaded
 for multiple posts; preserve independent image ownership and replacement for each post. Preserve revisions and immutable media.
 The owner removed editorial approvals, variation controls, categories, tags, import/export
 and post previews. Do not reintroduce them into the operational controller. Existing stored
 caption variations may be rotated without adding composition controls.
 
-Fail closed when a required image, account identity, or credential is missing.
+Image-free posts are eligible and publish as text. Fail closed when an attached image is
+invalid or missing from storage, or account identity or credentials are missing.
 Never automatically retry an ambiguous publication. Reconcile its outcome before another
 attempt that could duplicate the post. Preview, manual publication, and scheduling must
 use the same content and media preparation path.
