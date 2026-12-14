@@ -46,7 +46,7 @@ class Store:
     def _insert(self, db, content, post_id):
         stamp = now()
         db.execute("INSERT INTO posts(id,title,caption,variations_json,categories_json,tags_json,"
-                   "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                   "created_at,updated_at,enabled) VALUES(?,?,?,?,?,?,?,?,0)",
                    (post_id, *content.columns(), stamp, stamp))
         self._caption_keys(db, post_id, content)
 
@@ -66,22 +66,37 @@ class Store:
     @staticmethod
     def serialize(post):
         result = dict(post)
+        if 'enabled' in result:
+            result['enabled'] = bool(result['enabled'])
         for column, name in [("variations_json", "variations"), ("categories_json", "categories"),
                              ("tags_json", "tags")]:
             result[name] = json.loads(result.pop(column))
         return result
 
-    def list(self, state=None, category=None, tag=None, limit=50, offset=0, q=None):
+    def set_enabled(self, post_id, enabled, revision):
+        with transaction(self.path) as db:
+            post = self._post(db, post_id)
+            self._check_revision(post, revision)
+            if bool(post['enabled']) != enabled:
+                db.execute("UPDATE posts SET enabled=?,revision=revision+1,updated_at=?,"
+                           "state=CASE WHEN state='approved' THEN 'draft' ELSE state END,"
+                           "approved_revision=NULL,approved_at=NULL WHERE id=?",
+                           (int(enabled), now(), post_id))
+        return self.get(post_id)
+
+    def list(self, state=None, category=None, tag=None, limit=50, offset=0, q=None, enabled=None):
         where, params = [], []
+        if enabled is not None:
+            where.append("enabled=? AND state!='archived'")
+            params.append(int(enabled))
         if state:
             where.append("state=?")
             params.append(state)
         if q:
             pattern = '%' + q.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
             where.append("(title LIKE ? ESCAPE '!' OR caption LIKE ? ESCAPE '!' "
-                         "OR variations_json LIKE ? ESCAPE '!' OR categories_json LIKE ? ESCAPE '!' "
-                         "OR tags_json LIKE ? ESCAPE '!')")
-            params.extend([pattern] * 5)
+                         "OR variations_json LIKE ? ESCAPE '!')")
+            params.extend([pattern] * 3)
         for field, value in [("categories_json", category), ("tags_json", tag)]:
             if value:
                 where.append(f"EXISTS (SELECT 1 FROM json_each(posts.{field}) WHERE value=?)")

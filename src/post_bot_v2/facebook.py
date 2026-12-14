@@ -21,6 +21,7 @@ class FacebookVerifier:
         result = json.loads(last[0]) if last else {"status": "not_checked", "checked_at": None}
         result["last_successful_check"] = success[0] if success else None
         result["credential_available"] = self._credential() is not None
+        result['publishing_enabled'] = self.config.live_enabled
         if not result["credential_available"]:
             result.update(status="credential_unavailable", connected=False)
         return result
@@ -45,15 +46,27 @@ class FacebookVerifier:
                   "page_id": None, "page_name": None, "permissions": None,
                   "permissions_status": "unavailable", "expires_at": None,
                   "data_access_expires_at": None, "error": None,
+                  "rate_limited": False, "transient_failure": False,
+                  "retry_after_seconds": None,
                   "metadata_limitations": ["token_expiry_requires_app_debug_authorization"],
-                  "publishing_enabled": False}
+                  "publishing_enabled": self.config.live_enabled}
         if credential:
             try:
                 with httpx.Client(base_url="https://graph.facebook.com", transport=self.transport,
-                                  timeout=httpx.Timeout(10, connect=4), follow_redirects=False,
+                                  timeout=httpx.Timeout(10, connect=4),
+                                  follow_redirects=False, trust_env=False,
                                   headers={"Authorization": "Bearer " + credential["page_token"]}) as client:
                     response = client.get(f"/{self.config.graph_version}/me", params={"fields": "id,name"})
                     data = response.json()
+                    error = data.get('error') if isinstance(data, dict) else None
+                    code = error.get('code') if isinstance(error, dict) else None
+                    rate = response.status_code == 429 or (
+                        isinstance(code, int) and code in {4, 17, 32, 613, 80001})
+                    if rate:
+                        wait = response.headers.get('retry-after', '')
+                        result.update(rate_limited=True, retry_after_seconds=(
+                            min(86400, max(60, int(wait))) if wait.isdigit() and len(wait) < 8 else 3600))
+                    result['transient_failure'] = response.status_code >= 500
                     if response.status_code != 200 or not isinstance(data, dict):
                         result.update(status="connection_failed", error="facebook_request_rejected")
                     elif data.get("id") != EXPECTED_PAGE_ID:
@@ -80,7 +93,8 @@ class FacebookVerifier:
                         except (httpx.HTTPError, ValueError, AttributeError):
                             pass
             except (httpx.HTTPError, ValueError, TypeError):
-                result.update(status="connection_failed", error="facebook_connection_or_response_failed")
+                result.update(status="connection_failed", error="facebook_connection_or_response_failed",
+                              transient_failure=True)
         else:
             result["error"] = "facebook_credential_missing_invalid_or_unreadable"
         # Store only our allowlisted summary, never provider errors, headers, or credential data.

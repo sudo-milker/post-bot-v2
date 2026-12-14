@@ -8,10 +8,10 @@ standalone operational dashboard. Integrate through a secure server-to-server AP
 browser clients must never receive backend service credentials or social platform tokens.
 
 Facebook is the first destination. Each post has one internal title, one body and one
-dedicated image. The controller uses one internal tag from PC, Laptop, Console,
-HDMI repair or General for filtering only. Preserve revisions and immutable media.
-The owner removed editorial approvals, variations, categories, import/export and post
-preview controls. Do not reintroduce them into the operational controller.
+dedicated image, with an enabled/disabled rotation setting. Preserve revisions and immutable media.
+The owner removed editorial approvals, variation controls, categories, tags, import/export
+and post previews. Do not reintroduce them into the operational controller. Existing stored
+caption variations may be rotated without adding composition controls.
 
 Fail closed when a required image, account identity, or credential is missing.
 Never automatically retry an ambiguous publication. Reconcile its outcome before another
@@ -31,10 +31,10 @@ Preserve unrelated services, operating-system configuration, SSH access, network
 remote access infrastructure, and the existing business website/admin application.
 Use narrowly scoped deployment operations; never use indiscriminate Docker pruning.
 
-The owner authorized production deployment of the private backend and simplified
-Marketing controller. Preserve production content during upgrades. Clearly identified
-temporary acceptance fixtures may be created and removed without affecting other posts.
-Publishing and scheduling remain outside this authorization. Preserve the root-only
-master Facebook credential and the existing private admin access boundary.
+The owner authorized implementation, mocked validation and production deployment of the
+persistent automatic publishing engine and its Marketing controls. Keep automation paused
+and the live-publication runtime gate false until a separately authorized controlled test.
+Do not make real publication requests during implementation or deployment verification.
+Preserve production content, credentials and the existing private admin access boundary.
 When implementation begins, run checks appropriate to the actual changes and document
 what was verified and any remaining limitations.

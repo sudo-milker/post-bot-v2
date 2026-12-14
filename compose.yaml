@@ -21,7 +21,7 @@ services:
       POST_BOT_V2_BIND_IP: ${POST_BOT_V2_BIND_IP:-127.0.0.1}
       POST_BOT_V2_DATA_ROOT: /data
       POST_BOT_V2_API_KEY_FILE: /run/secrets/api-key
-      POST_BOT_V2_ENABLE_LIVE: "false"
+      POST_BOT_V2_ENABLE_LIVE: ${POST_BOT_V2_ENABLE_LIVE:-false}
       POST_BOT_V2_AUTOMATION_ENABLED: "false"
     volumes:
       - type: bind

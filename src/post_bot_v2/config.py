@@ -27,6 +27,7 @@ class Config:
     bind_ip: str = "127.0.0.1"
     graph_version: str = "v26.0"
     max_body_bytes: int = 32 * 1024 * 1024
+    live_enabled: bool = False
 
     @property
     def database(self):
@@ -55,9 +56,10 @@ class Config:
         for key in [self.api_key_file, self.facebook_file]:
             if key and key.resolve().is_relative_to(self.data_root.resolve()):
                 raise ValueError("credentials_must_be_outside_data")
-        for name in ["POST_BOT_V2_ENABLE_LIVE", "POST_BOT_V2_AUTOMATION_ENABLED"]:
-            if os.getenv(name, "false").lower() != "false":
-                raise ValueError("publishing_and_scheduling_are_not_available")
+        if os.getenv('POST_BOT_V2_AUTOMATION_ENABLED', 'false').lower() != 'false':
+            raise ValueError('automation_is_controlled_by_persistent_settings')
+        if not isinstance(self.live_enabled, bool):
+            raise ValueError('invalid_live_gate')
 
     @classmethod
     def from_env(cls):
@@ -65,8 +67,11 @@ class Config:
         if not key:
             raise ValueError("api_key_file_required")
         facebook = os.getenv("POST_BOT_V2_FACEBOOK_CREDENTIAL_FILE")
+        live = os.getenv('POST_BOT_V2_ENABLE_LIVE', 'false').lower()
+        if live not in {'true', 'false'}:
+            raise ValueError('invalid_live_gate')
         return cls(Path(os.getenv("POST_BOT_V2_DATA_ROOT", "data")), Path(key),
                    Path(facebook) if facebook else None,
                    os.getenv("POST_BOT_V2_ENVIRONMENT", "development"),
                    os.getenv("POST_BOT_V2_BIND_IP", "127.0.0.1"),
-                   os.getenv("POST_BOT_V2_GRAPH_VERSION", "v26.0"))
+                   os.getenv("POST_BOT_V2_GRAPH_VERSION", "v26.0"), live_enabled=live == 'true')

@@ -1,13 +1,20 @@
-# Backend foundation
+# Backend architecture
+
+Version 0.4 adds the persistent in-process scheduler, shuffled rotation and Facebook adapter
+in AUTOMATION.md. Live publishing is locked and automation paused until separately authorized.
+The foundation compatibility model below is retained for storage/history; editorial controls,
+categories, tags, variation controls, preview and portable-library screens are absent from
+the current controller. No approval is required for automated eligibility.
 
 Post Bot V2 serves Blake's PC Repair exclusively. It is an independent Python/FastAPI
 backend with SQLite and local media storage. The existing business admin application
-will provide all operational UI; this repository contains no dashboard.
+provides all operational UI; this repository contains no dashboard.
 
 ## Components
 
 One Uvicorn worker in one non-root Linux container serves the versioned REST API.
-There is no queue, scheduler, Redis, database service, public image service, or publisher.
+Its scheduler thread shares the process and database. There is no Redis, external queue,
+database service or public image service.
 SQLite uses WAL, foreign keys, a busy timeout, and `BEGIN IMMEDIATE` write transactions.
 Versioned SQL migrations are applied transactionally on startup; recorded SHA-256 values
 detect altered or unknown migrations. They can also be applied offline with the CLI.

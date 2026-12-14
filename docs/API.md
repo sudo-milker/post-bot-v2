@@ -1,7 +1,7 @@
 # API contract for future admin integration
 
 The production controller now uses the simplified workflow in PRODUCTION_WORKFLOW.md:
-one title/body/image with an internal preset tag and Save draft. Approval, variation,
+one title/body/image, an enabled flag and Save draft. Approval, variation, tag,
 category, post-preview and import/export controls are retired. Routes/schema below include
 foundation compatibility capabilities; retired routes are not exposed by the admin proxy.
 No approval is required to save or retain a draft.
@@ -11,7 +11,8 @@ Every request except `GET /healthz` requires `Authorization: Bearer <server-held
 No credential is sent to a browser. JSON errors use `{"error":"stable_code"}`. Responses
 carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and generated request IDs.
 
-There are no publishing or scheduling routes. GET operations have no network effects;
+Automation, history, enabled flags and gated server-only manual publication are documented
+in AUTOMATION.md. Live publication remains locked during this release. GET operations have no network effects;
 `POST /v1/facebook/connection/check` explicitly performs read-only Graph API verification.
 
 | Method | Route | Contract |

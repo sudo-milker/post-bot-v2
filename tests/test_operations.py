@@ -78,12 +78,12 @@ def test_migration_upgrade_repeat_checksum_and_future_schema(tmp_path):
     migrate(database)
     migrate(database)
     with closing(connect(database)) as db:
-        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 2
+        assert db.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 3
         db.execute("INSERT INTO schema_migrations VALUES('999_future.sql','unknown')")
         db.commit()
     with pytest.raises(MigrationError, match="newer"):
         migrate(database)
-    assert len(migration_files()) == 2
+    assert len(migration_files()) == 3
 
 
 @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "8.8.8.8", "192.168.1.10"])
@@ -99,8 +99,10 @@ def test_config_secret_permissions_and_live_gate(config, monkeypatch):
             config.validate()
         config.api_key_file.chmod(0o640)
         config.validate()
-    monkeypatch.setenv("POST_BOT_V2_ENABLE_LIVE", "true")
-    with pytest.raises(ValueError, match="not_available"):
+    assert config.live_enabled is False
+    replace(config, live_enabled=True).validate()
+    monkeypatch.setenv("POST_BOT_V2_AUTOMATION_ENABLED", "true")
+    with pytest.raises(ValueError, match="persistent_settings"):
         config.validate()
 
 

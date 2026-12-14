@@ -18,10 +18,13 @@ from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from post_bot_v2 import __version__
+from post_bot_v2.automation import Engine, Scheduler
 from post_bot_v2.config import Config
 from post_bot_v2.db import migrate, schema_ready
 from post_bot_v2.facebook import FacebookVerifier
-from post_bot_v2.models import Content, ImportBundle, StateChange, normalized
+from post_bot_v2.models import Content, EnabledChange, ImportBundle, Resolution, StateChange, normalized
+from post_bot_v2.publisher import FacebookPublisher
+from post_bot_v2.schedule import Schedule
 from post_bot_v2.store import Problem, Store
 
 logger = logging.getLogger("post_bot_v2")
@@ -128,6 +131,8 @@ def create_app(config=None, facebook_transport=None):
     config.validate()
     key = config.api_key()
     store, facebook = Store(config), FacebookVerifier(config, facebook_transport)
+    engine = Engine(config, FacebookPublisher(config, facebook_transport))
+    scheduler = Scheduler(engine)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -135,8 +140,13 @@ def create_app(config=None, facebook_transport=None):
         config.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         config.media_root.mkdir(exist_ok=True, mode=0o700)
         migrate(config.database)
-        event("startup", version=__version__, publishing_enabled=False, scheduling_enabled=False)
-        yield
+        event("startup", version=__version__, publishing_enabled=config.live_enabled)
+        if config.environment != 'test':
+            scheduler.start()
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(scheduler.stop)
         # Connections are scoped to requests; graceful Uvicorn shutdown drains requests first.
         event("shutdown")
 
@@ -144,6 +154,7 @@ def create_app(config=None, facebook_transport=None):
                   docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     app.add_middleware(Boundary, config=config, api_key=key)
     app.state.store, app.state.config = store, config
+    app.state.engine, app.state.scheduler = engine, scheduler
 
     def openapi():
         if app.openapi_schema is None:
@@ -186,6 +197,8 @@ def create_app(config=None, facebook_transport=None):
     @app.get("/readyz")
     def ready():
         ready = schema_ready(config.database.resolve())
+        if config.environment == 'production':
+            ready = ready and scheduler.owned and scheduler.last_error is None
         try:
             probe = config.data_root / (".ready-" + str(uuid4()))
             with probe.open("xb") as f:
@@ -199,7 +212,8 @@ def create_app(config=None, facebook_transport=None):
         except OSError:
             ready = False
         return JSONResponse({"status": "ready" if ready else "not_ready", "version": __version__,
-                             "publishing_enabled": False, "scheduling_enabled": False}, 200 if ready else 503)
+                             "publishing_enabled": config.live_enabled,
+                             "scheduling_enabled": engine.settings()['enabled']}, 200 if ready else 503)
 
     router = APIRouter(prefix="/v1")
 
@@ -211,14 +225,16 @@ def create_app(config=None, facebook_transport=None):
     def posts(state: str | None = Query(None, pattern="^(draft|approved|archived)$"),
               category: str | None = Query(None, max_length=64),
               tag: str | None = Query(None, max_length=64), limit: int = Query(50, ge=1, le=100),
-              offset: int = Query(0, ge=0), q: str | None = Query(None, max_length=200)):
+              offset: int = Query(0, ge=0), q: str | None = Query(None, max_length=200),
+              enabled: bool | None = None):
         return store.list(state, normalized(category) if category else None,
-                          normalized(tag) if tag else None, limit, offset, q.strip() if q else None)
+                          normalized(tag) if tag else None, limit, offset, q.strip() if q else None, enabled)
 
     @router.get('/overview')
     def overview():
         return {**store.overview(), 'facebook': facebook.status(),
-                'storage_ready': schema_ready(config.database.resolve()), 'backend_healthy': True}
+                'storage_ready': schema_ready(config.database.resolve()), 'backend_healthy': True,
+                'publishing_enabled': config.live_enabled, 'scheduling_enabled': engine.settings()['enabled']}
 
     @router.post("/posts", status_code=201)
     def create(content: Content):
@@ -237,6 +253,40 @@ def create_app(config=None, facebook_transport=None):
     @router.put("/posts/{post_id}/state")
     def state(post_id: UUID, change: StateChange, if_match: Annotated[str | None, Header()] = None):
         return store.set_state(str(post_id), change.state, revision(if_match))
+
+    @router.put('/posts/{post_id}/enabled')
+    def enabled(post_id: UUID, change: EnabledChange, if_match: Annotated[str | None, Header()] = None):
+        return store.set_enabled(str(post_id), change.enabled, revision(if_match))
+
+    @router.get('/automation')
+    def automation():
+        return {**engine.status(), 'scheduler_running': scheduler.owned,
+                'scheduler_error': scheduler.last_error}
+
+    @router.put('/automation')
+    def configure(change: Schedule, if_match: Annotated[str | None, Header()] = None):
+        return engine.configure(change, revision(if_match))
+
+    @router.get('/publications')
+    def publications(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return engine.history(limit, offset)
+
+    @router.post('/publications/{attempt_id}/resolution')
+    def resolve(attempt_id: UUID, change: Resolution):
+        return engine.resolve(str(attempt_id), change.outcome, change.note, change.facebook_id)
+
+    @router.post('/posts/{post_id}/publish')
+    def publish(post_id: UUID, idempotency_key: Annotated[str | None, Header()] = None):
+        if not idempotency_key:
+            raise Problem('idempotency_key_required', 428)
+        try:
+            request_id = str(UUID(idempotency_key))
+        except ValueError:
+            raise Problem('invalid_idempotency_key', 400) from None
+        attempt = engine.claim(post_id=str(post_id), request_id=request_id)
+        if attempt:
+            engine.dispatch(attempt)
+        return engine.manual_result(request_id)
 
     @router.delete("/posts/{post_id}")
     def archive(post_id: UUID, if_match: Annotated[str | None, Header()] = None):

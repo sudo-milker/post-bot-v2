@@ -1,3 +1,3 @@
-"""Blake's PC Repair backend. This phase contains no publishing or scheduling code."""
+"""Private Blake's PC Repair automation backend; live publication is locked by default."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

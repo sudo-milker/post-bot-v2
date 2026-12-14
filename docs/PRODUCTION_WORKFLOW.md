@@ -5,15 +5,16 @@ Local development happens on the owner's PC; GitHub main is the release source o
 Observe current production each time through existing SSH/Tailscale access, record drift,
 and integrate approved changes without reverting unrelated application work.
 
-The operational post is one internal title, one body and one dedicated image. Its single
-tag is internal filtering metadata (PC, Laptop, Console, HDMI repair, General), never
-an automatic hashtag or appended body text. Save draft completes editing. The controller
-does not expose approvals, variations, categories, post previews or import/export.
+The operational post is one internal title, one body, one dedicated image and an enabled
+rotation flag. Save draft completes editing. The controller does not expose approvals,
+variation controls, categories, tags, post previews or import/export.
 Historical schema and foundation APIs remain compatible for existing storage/maintenance;
 they are not a requirement for the simplified workflow. The admin proxy denies retired
 approval, preview and portable-library routes. No schema rewrite or data deletion is needed.
 
-There is no Facebook publisher or scheduler. Identity verification remains read-only.
+The persistent scheduler and publishing adapter are documented in AUTOMATION.md. Deploy
+with live publishing locked and automation paused pending separate controlled-test authorization.
+Implementation and deployment verification use mocked sends and read-only Facebook checks.
 Do not infer publication permission from successful Page identity verification.
 
 ## Release

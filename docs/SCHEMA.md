@@ -21,6 +21,20 @@ State and positive revision constraints are enforced in SQLite. Approved state r
 a current image, non-null approval timestamp, and approval revision equal to the content
 revision. Writes are transactional; the API requires optimistic revision checks.
 
-Timestamps are UTC ISO-8601. Scheduling and publication tables do not exist yet.
+Timestamps are UTC ISO-8601. Scheduling and publication use migration 003 below.
 Future migrations must be additive/reviewed; never edit a deployed migration. Startup
 refuses unknown/newer or checksum-modified migrations. Restore validates the installed schema.
+## Automation schema (migration 003)
+
+`posts.enabled` gates pool membership independently from legacy editorial states. New posts
+start disabled until their controller save completes; migration preserves existing content.
+`automation_settings` holds the singleton paused schedule, weekdays/times, revision,
+cooldown, pause reason and worker heartbeat. `schedule_claims.slot_key` is unique per local
+date/HH:MM, including DST fallback and schedule edits.
+
+`rotation_cycles` and ranked `rotation_entries` preserve shuffled progress.
+`publication_attempts` holds immutable content/image snapshots, scheduled/actual timing,
+manual/automatic source, status, sanitized error and Facebook receipt. A partial unique
+index allows one unresolved claim/send/uncertain outcome. `rotation_events` independently
+records successful consumption. `publication_resolutions` retains explicit operator
+attestations without overwriting the original attempt outcome. See AUTOMATION.md.

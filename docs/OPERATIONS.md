@@ -1,11 +1,13 @@
 # Operations, deployment and rollback
 
-## Phase 2 boundary
+## Current operational boundary
 
 Phase 3 authorizes the persistent private backend, using the explicit production overlay
 with `restart: unless-stopped` and authenticated readiness health checks. Base Compose
-retains `restart: "no"` for isolated review. Business admin changes remain local-only.
-Publishing/scheduling are unimplemented and both environment gates must remain false.
+retains `restart: "no"` for isolated review. The integrated business controller is deployed.
+The 0.4 scheduler is inside the backend; automatic enablement is persisted in SQLite.
+Keep the live gate false and automation paused pending a separately authorized test.
+See AUTOMATION.md, including schema-003 rollback into a new restored directory.
 
 ## Authorized private deployment procedure
 

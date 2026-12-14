@@ -4,7 +4,7 @@ import unicodedata
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 Text = Annotated[str, Field(min_length=1, max_length=5000)]
 Label = Annotated[str, Field(min_length=1, max_length=64)]
@@ -60,3 +60,15 @@ class ImportBundle(BaseModel):
 class StateChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state: str = Field(pattern="^(draft|archived)$")
+
+
+class EnabledChange(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    enabled: StrictBool
+
+
+class Resolution(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    outcome: str = Field(pattern='^(published|not_published)$')
+    note: str = Field(min_length=10, max_length=1000)
+    facebook_id: str | None = Field(default=None, max_length=80)

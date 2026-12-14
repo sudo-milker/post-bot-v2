@@ -1,5 +1,13 @@
 # Implementation sequence
 
+Current milestone: the persistent automatic publishing engine and integrated controller are
+implemented for mocked validation and deployment with automation paused/live gate false.
+AUTOMATION.md is authoritative for the current pool, schedule, rotation and history behavior.
+The older numbered foundation sequence below is historical; its approval/preview/category
+and individually assigned scheduling concepts are not the owner-approved operational flow.
+The next live milestone is a separately authorized controlled Facebook photo publication,
+followed by separate approval to activate automatic publishing.
+
 1. Completed: infrastructure retirement and clean initialization reviewed and approved.
 2. Phase 2: implement/document the backend API and authentication boundary, validating private networking.
 3. Phase 2: content entries, dedicated media, revision-aware approvals, previews and backup/restore.
